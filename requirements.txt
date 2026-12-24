@@ -17,7 +17,7 @@ anyio==4.14.2
     #   starlette
 attrs==25.3.0
     # via aiohttp
-certifi==2025.7.14
+certifi==2026.11.20
     # via
     #   httpcore
     #   httpx
@@ -54,7 +54,7 @@ multidict==6.6.3
     #   yarl
 opentelemetry-api==1.46.2
     # via fastapi
-packaging==25.0
+packaging==26.4
     # via pytest
 playwright==1.66.1
     # via ebay-kleinanzeigen-api (pyproject.toml)
