@@ -1,7 +1,7 @@
 # Use Playwright's official Python image — ships with matching
 # Chromium + all system deps pre-installed, avoiding the
 # `playwright install-deps` package-name drift against Ubuntu archives.
-FROM mcr.microsoft.com/playwright/python:v1.54.0-jammy
+FROM mcr.microsoft.com/playwright/python:v1.66.1-noble
 
 WORKDIR /app
 
