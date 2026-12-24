@@ -1,7 +1,7 @@
 name: Image scan
 
 # Builds the image without publishing it, fails on fixed HIGH/CRITICAL CVEs and
-# compares the API responses with the previously published image.
+# checks that the container starts. Sends no requests to Kleinanzeigen.
 on:
   pull_request:
     branches: [ "main" ]
@@ -14,8 +14,7 @@ permissions:
   contents: read
 
 env:
-  NEW_IMAGE: local/kleinanzeigen-api:pr
-  OLD_IMAGE: ghcr.io/aleph11111/ebay-kleinanzeigen-api@sha256:7462617a845df4cf197e1b5ecc514510d1e3325d2601dda342496ff5e4f3c56a
+  IMAGE: local/kleinanzeigen-api:pr
   TRIVY: >-
     docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /tmp/trivy:/root/.cache/trivy
     aquasec/trivy:0.76.1 image --severity CRITICAL,HIGH --ignore-unfixed --scanners vuln
@@ -25,51 +24,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: ubuntu-24.04
-            compare: true
-          - runner: ubuntu-24.04-arm
-            compare: false
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
       - name: Build (local only, never pushed)
-        run: docker build -t "$NEW_IMAGE" .
+        run: docker build -t "$IMAGE" .
 
-      - name: Scan published image (informational)
-        run: $TRIVY --exit-code 0 "$OLD_IMAGE"
+      - name: Scan image
+        run: $TRIVY --exit-code 1 "$IMAGE"
 
-      - name: Image facts
+      - name: Start image and check health
         run: |
-          docker pull -q "$OLD_IMAGE"
-          for i in "$OLD_IMAGE" "$NEW_IMAGE"; do
-            docker image inspect -f '{{.Id}} {{.Architecture}} {{.Size}} bytes' "$i"
-            docker run --rm "$i" sh -c 'grep PRETTY /etc/os-release; python3 --version; ls /ms-playwright; python3 -c "import importlib.metadata as m; print(sorted({d.name+chr(61)*2+d.version for d in m.distributions()}))"'
-          done
-
-      - name: Scan new image
-        run: $TRIVY --exit-code 1 "$NEW_IMAGE"
-
-      - name: Start new image and check health
-        run: |
-          docker run -d --name new --cpus 1 --memory 2g -p 127.0.0.1:8102:8000 "$NEW_IMAGE"
-          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8102/
-
-      - name: Compare responses with published image
-        if: matrix.compare
-        run: |
-          docker run -d --name old --cpus 1 --memory 2g -p 127.0.0.1:8101:8000 "$OLD_IMAGE"
-          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8101/
-          python3 .github/compare_images.py
+          docker run -d --name api --cpus 1 --memory 2g -p 127.0.0.1:8000:8000 "$IMAGE"
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/
 
       - name: Container logs
         if: always()
-        run: |
-          for c in old new; do
-            echo "== $c"
-            docker stats --no-stream "$c" || true
-            docker inspect -f 'oom={{.State.OOMKilled}} running={{.State.Running}}' "$c" || true
-            docker logs "$c" 2>&1 | grep -E 'WARNING|ERROR|Traceback|HTTP/1.1|startup' | tail -40 || true
-          done
+        run: docker logs api || true
