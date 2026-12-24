@@ -43,6 +43,7 @@ jobs:
 
       - name: Image facts
         run: |
+          docker pull -q "$OLD_IMAGE"
           for i in "$OLD_IMAGE" "$NEW_IMAGE"; do
             docker image inspect -f '{{.Id}} {{.Architecture}} {{.Size}} bytes' "$i"
             docker run --rm "$i" sh -c 'grep PRETTY /etc/os-release; python3 --version; ls /ms-playwright; pip check; pip list'
