@@ -1,0 +1,46 @@
+name: Image scan
+
+# Builds the image without publishing it, fails on fixed HIGH/CRITICAL CVEs and
+# checks that the container starts. Sends no requests to Kleinanzeigen.
+on:
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - Dockerfile
+      - requirements.txt
+      - .github/workflows/image-scan.yml
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: local/kleinanzeigen-api:pr
+  TRIVY: >-
+    docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /tmp/trivy:/root/.cache/trivy
+    aquasec/trivy:0.76.1 image --severity CRITICAL,HIGH --ignore-unfixed --scanners vuln
+
+jobs:
+  scan:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build (local only, never pushed)
+        run: docker build -t "$IMAGE" .
+
+      - name: Scan image
+        run: $TRIVY --exit-code 1 "$IMAGE"
+
+      - name: Start image and check health
+        run: |
+          docker run -d --name api --cpus 1 --memory 2g -p 127.0.0.1:8000:8000 "$IMAGE"
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/
+
+      - name: Container logs
+        if: always()
+        run: docker logs api || true
